@@ -49,6 +49,14 @@ Loaded from `.env` in the project root via `python-dotenv`.
 - Max 3 turns of conversation history (`max_turns=3`) to avoid context overflow
 - CORS restricted to `BACKEND_URL` only — browsers cannot call this service directly
 
+## Agent Rules — Write Tools (Gift Ideas)
+
+When the agent uses write tools (`create_gift_idea`, `update_gift_idea`, `delete_gift_idea`, `mark_as_buying`, `mark_as_bought`, `cancel_purchase`), it must follow these rules:
+
+1. **Parameter collection before action** — always ask for all required parameters before calling a write tool. Never call a write tool with missing or assumed values; confirm with the user first.
+2. **Gift name resolution via `search_gift_ideas`** — when the user refers to a gift by name (e.g., "the book I added"), use `search_gift_ideas` first to resolve the exact ID before calling any mutation tool. Never guess an ID.
+3. **Confirmation + post-write link** — after any successful write operation, confirm the action to the user with a summary of what changed. If applicable, include a reference to the affected gift idea so the user can navigate to it.
+
 ## Development Guidelines
 
 - Keep the service focused: one file, one endpoint, one agent
