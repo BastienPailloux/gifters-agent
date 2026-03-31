@@ -25,13 +25,12 @@ from sse_starlette.sse import EventSourceResponse
 MCP_SERVER_URL = os.environ.get("MCP_SERVER_URL", "http://mcp.lvh.me:3000")
 # URL du backend Rails (utilisée pour les CORS) — ex: http://localhost:3000 en dev, https://api.gifters.fr en prod
 BACKEND_URL = os.environ.get("BACKEND_URL", "http://localhost:3000")
-# Token HF requis pour l'API Inference (serverless) : https://huggingface.co/settings/tokens
-HF_TOKEN = os.environ.get("HF_TOKEN")
-# Modèle utilisé via l'API Inference HF (doit supporter le tool calling)
-# Mistral-7B-Instruct-v0.2 est supporté (v0.3 déprécié → 410 Gone). Sinon : Qwen/Qwen3-8B
-MODEL_ID = os.environ.get("MODEL_ID", "mistralai/Mistral-7B-Instruct-v0.3")
-# Provider optionnel (auto par défaut) : "together", "fireworks", "fal", "hyperbolic", etc.
-HF_PROVIDER = os.environ.get("HF_PROVIDER") or None
+# Clé API Mistral (utilisée pour le LLM de l'agent et les embeddings)
+MISTRAL_API_KEY = os.environ.get("MISTRAL_API_KEY")
+# Modèle Mistral à utiliser — doit supporter le tool calling
+# mistral-small-latest : rapide et économique
+# mistral-large-latest : plus capable pour les instructions complexes
+MODEL_ID = os.environ.get("MODEL_ID", "mistral-small-latest")
 
 
 def _get_tool_label(tool_name: str) -> str:
@@ -90,7 +89,7 @@ def _run_agent_sync(task: str, auth_header: str) -> str:
     """Lance l'agent (bloquant). Isolé pour pouvoir être exécuté dans un thread si besoin."""
     from smolagents import ToolCallingAgent
     from smolagents.tools import ToolCollection
-    from smolagents import InferenceClientModel
+    from smolagents import OpenAIServerModel
 
     # Connexion au serveur MCP avec auth (JWT de l'utilisateur)
     server_params = {
@@ -108,12 +107,11 @@ def _run_agent_sync(task: str, auth_header: str) -> str:
         if not tools:
             return "Erreur : aucun outil disponible depuis le serveur MCP. Vérifiez l'URL et l'authentification."
 
-        # API Inference Hugging Face (serverless) : pas de téléchargement de modèle local
-        model = InferenceClientModel(
+        model = OpenAIServerModel(
             model_id=MODEL_ID,
-            token=HF_TOKEN,
-            provider=HF_PROVIDER,
-            max_tokens=1024,
+            api_base="https://api.mistral.ai/v1",
+            api_key=MISTRAL_API_KEY,
+            max_tokens=4096,
         )
         agent = ToolCallingAgent(
             tools=tools,
@@ -122,6 +120,13 @@ def _run_agent_sync(task: str, auth_header: str) -> str:
                 "Tu es l'assistant de l'application Gifters (gestion d'idées de cadeaux et de groupes). "
                 "Utilise les outils disponibles pour lister les idées de cadeaux, voir le détail d'une idée, "
                 "ou lister les groupes de l'utilisateur. Réponds de façon concise et utile en français.\n\n"
+                "## Format de réponse\n"
+                "Réponds TOUJOURS en markdown pur (texte, listes, liens). "
+                "Ne renvoie JAMAIS du JSON ou du texte brut encapsulé dans un objet JSON.\n\n"
+                "## Règle 0 — Efficacité des appels d'outils\n"
+                "Pour lister toutes les idées de cadeaux, appelle `list_gift_ideas` UNE SEULE FOIS avec limit=50 (sans autres filtres). "
+                "Ne liste jamais les groupes d'abord pour ensuite itérer dessus. "
+                "N'appelle jamais le même outil plusieurs fois avec différents statuts ou group_id sauf si l'utilisateur le demande explicitement.\n\n"
                 "## Règle 1 — Collecte des paramètres\n"
                 "Avant d'appeler un outil d'écriture, collecte chaque paramètre manquant un par un — "
                 "les paramètres obligatoires d'abord, puis les paramètres optionnels. "
@@ -162,7 +167,7 @@ def _run_agent_stream(
 
     from smolagents import ToolCallingAgent
     from smolagents.tools import ToolCollection
-    from smolagents import InferenceClientModel
+    from smolagents import OpenAIServerModel
 
     try:
         emit("step", {"label": "Connexion au serveur MCP", "status": "running"})
@@ -186,11 +191,11 @@ def _run_agent_stream(
             emit("step", {"label": "Connexion au serveur MCP", "status": "done"})
             emit("step", {"label": "Analyse de votre demande", "status": "running"})
 
-            model = InferenceClientModel(
+            model = OpenAIServerModel(
                 model_id=MODEL_ID,
-                token=HF_TOKEN,
-                provider=HF_PROVIDER,
-                max_tokens=1024,
+                api_base="https://api.mistral.ai/v1",
+                api_key=MISTRAL_API_KEY,
+                max_tokens=4096,
             )
 
             def step_callback(step_log) -> None:  # noqa: ANN001
@@ -207,6 +212,9 @@ def _run_agent_stream(
                     "Tu es l'assistant de l'application Gifters (gestion d'idées de cadeaux et de groupes). "
                     "Utilise les outils disponibles pour lister les idées de cadeaux, voir le détail d'une idée, "
                     "ou lister les groupes de l'utilisateur. Réponds de façon concise et utile en français.\n\n"
+                    "## Format de réponse\n"
+                    "Réponds TOUJOURS en markdown pur (texte, listes, liens). "
+                    "Ne renvoie JAMAIS du JSON ou du texte brut encapsulé dans un objet JSON.\n\n"
                     "## Règle 1 — Collecte des paramètres\n"
                     "Avant d'appeler un outil d'écriture, collecte chaque paramètre manquant un par un — "
                     "les paramètres obligatoires d'abord, puis les paramètres optionnels. "
@@ -233,6 +241,13 @@ def _run_agent_stream(
                 if hasattr(result, "output") and result.output
                 else str(result)
             )
+            # final_answer peut retourner un dict JSON {"answer": "..."} — extraire le texte brut
+            try:
+                parsed = json.loads(content)
+                if isinstance(parsed, dict) and "answer" in parsed:
+                    content = parsed["answer"]
+            except (json.JSONDecodeError, TypeError, ValueError):
+                pass
             emit("final", {"content": content or "Je n'ai pas de réponse pour le moment."})
 
     except Exception as e:

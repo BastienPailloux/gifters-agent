@@ -1,13 +1,12 @@
-# Service agent Gifters : SmolAgent + MCP + Mistral-7B
+# Service agent Gifters : SmolAgent + MCP + Mistral API
 fastapi>=0.168.1
 uvicorn[standard]>=0.58.0
 httpx>=0.29.0
 python-dotenv>=1.2.4
 sse-starlette>=4.0.1
 
-# SmolAgent avec MCP (streamable-http) et Transformers (Mistral-7B-Instruct-v0.3)
-smolagents[mcp,transformers]>=1.26.1
-# torch / transformers sont installés via smolagents[transformers]
+# SmolAgent avec MCP (streamable-http) et support OpenAI-compatible APIs (Mistral)
+smolagents[mcp,openai]>=1.26.1
 
 # mcp 2.x a supprimé `streamablehttp_client` : mcpadapt (<= 0.1.20, utilisé par
 # ToolCollection.from_mcp) ne s'importe plus. Rester sur mcp 1.x tant que mcpadapt
