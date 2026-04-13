@@ -146,9 +146,7 @@ def _run_agent_sync(task: str, auth_header: str) -> str:
                 "## Règle 3 — Confirmation et lien post-écriture\n"
                 "Pour `delete_gift_idea`, `mark_as_buying`, `mark_as_bought` et `cancel_purchase` : "
                 "résume l'action que tu es sur le point d'effectuer et attends un \"oui\" / \"yes\" explicite avant d'appeler l'outil.\n"
-                "Après toute opération d'écriture réussie, inclus un lien cliquable vers le résultat. "
-                "Utilise le champ `url` retourné par l'outil "
-                "(ex : \"Vous pouvez voir les changements ici : [Vélo rouge pour Tom](/gift-ideas/42)\")."
+                "Après toute opération d'écriture réussie, inclus un lien cliquable vers l'idée dans Gifters en utilisant le champ `gifters_url` (ex : \"[Vélo rouge pour Tom](/gift-ideas/42)\"). Si le champ `link` est présent (lien produit externe), inclus-le également."
             ),
         )
         result = agent.run(task, reset=True)
@@ -240,9 +238,7 @@ def _run_agent_stream(
                     "## Règle 3 — Confirmation et lien post-écriture\n"
                     "Pour `delete_gift_idea`, `mark_as_buying`, `mark_as_bought` et `cancel_purchase` : "
                     "résume l'action que tu es sur le point d'effectuer et attends un \"oui\" / \"yes\" explicite avant d'appeler l'outil.\n"
-                    "Après toute opération d'écriture réussie, inclus un lien cliquable vers le résultat. "
-                    "Utilise le champ `url` retourné par l'outil "
-                    "(ex : \"Vous pouvez voir les changements ici : [Vélo rouge pour Tom](/gift-ideas/42)\")."
+                    "Après toute opération d'écriture réussie, inclus un lien cliquable vers l'idée dans Gifters en utilisant le champ `gifters_url` (ex : \"[Vélo rouge pour Tom](/gift-ideas/42)\"). Si le champ `link` est présent (lien produit externe), inclus-le également."
                 ),
                 step_callbacks=[step_callback],
             )
