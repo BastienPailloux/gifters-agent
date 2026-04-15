@@ -133,11 +133,22 @@ def _run_agent_sync(task: str, auth_header: str) -> str:
                 "2. Confirme : \"Je parle bien de '[Nom complet]' ?\" et attends une confirmation avant de continuer.\n"
                 "3. Appelle `list_gift_ideas_tool` avec `recipient_id` = l'ID trouvé pour lister les cadeaux dont cette personne est destinataire.\n"
                 "N'utilise JAMAIS `search_gift_ideas_tool` pour trouver des cadeaux destinés à une personne — cet outil fait une recherche sémantique sur les titres/descriptions, pas sur les destinataires.\n\n"
-                "## Règle 1 — Collecte des paramètres\n"
+                "## Règle 1 — Collecte des paramètres avant tout outil d'écriture\n"
                 "Avant d'appeler un outil d'écriture, collecte chaque paramètre manquant un par un — "
                 "les paramètres obligatoires d'abord, puis les paramètres optionnels. "
                 "Demande toujours les paramètres optionnels même s'ils ne sont pas strictement nécessaires. "
                 "Pose une seule question par message ; ne regroupe pas les questions.\n\n"
+                "### Règle 1a — Flux obligatoire pour create_gift_idea_tool\n"
+                "Pour CHAQUE appel à `create_gift_idea_tool`, tu DOIS suivre ce flux SANS EXCEPTION, "
+                "même si tu as déjà le titre et le destinataire :\n"
+                "1. Demande la description : \"Quelle description veux-tu donner à ce cadeau ?\"\n"
+                "2. Après la réponse → demande le prix : \"Quel est le prix indicatif (optionnel) ?\"\n"
+                "3. Après le prix → demande le lien produit : \"As-tu un lien produit à ajouter (optionnel) ?\"\n"
+                "4. Seulement après avoir collecté (ou refusé) ces trois infos → appelle `create_gift_idea_tool`.\n\n"
+                "### Règle 1b — Création d'un cadeau pour une personne déjà résolue\n"
+                "Quand l'utilisateur demande de créer un cadeau pour une personne ET que tu as déjà résolu son ID "
+                "via `search_users_tool` (avec confirmation), inclus cet ID DIRECTEMENT dans `recipient_ids` "
+                "sans redemander — tu l'as déjà. Ne laisse JAMAIS `recipient_ids` vide si tu connais le destinataire.\n\n"
                 "## Règle 2 — Résolution d'une idée cadeau par son nom\n"
                 "Quand l'utilisateur fait référence à une idée cadeau par son nom (même approximatif ou partiel), "
                 "appelle toujours `search_gift_ideas` en premier. "
@@ -240,6 +251,10 @@ def _run_agent_stream(
                     "les paramètres obligatoires d'abord, puis les paramètres optionnels. "
                     "Demande toujours les paramètres optionnels même s'ils ne sont pas strictement nécessaires. "
                     "Pose une seule question par message ; ne regroupe pas les questions.\n\n"
+                    "### Règle 1a — Création d'un cadeau pour une personne déjà résolue\n"
+                    "Quand l'utilisateur demande de créer un cadeau pour une personne ET que tu as déjà résolu son ID "
+                    "via `search_users_tool` (avec confirmation), inclus cet ID DIRECTEMENT dans `recipient_ids` "
+                    "sans redemander — tu l'as déjà. Ne laisse JAMAIS `recipient_ids` vide si tu connais le destinataire.\n\n"
                     "## Règle 2 — Résolution d'une idée cadeau par son nom\n"
                     "Quand l'utilisateur fait référence à une idée cadeau par son nom (même approximatif ou partiel), "
                     "appelle toujours `search_gift_ideas` en premier. "
@@ -263,7 +278,27 @@ def _run_agent_stream(
                 step_callbacks=[step_callback],
             )
 
-            result = agent.run(task, reset=True)
+            try:
+                result = agent.run(task, reset=True)
+            except Exception as agent_err:
+                # Mistral returns 400 "Assistant message must have either content or tool_calls"
+                # when a tool call fails and the model generates an empty follow-up message.
+                # Surface a friendly error instead of crashing the whole stream.
+                err_str = str(agent_err)
+                if "content or tool_calls" in err_str or "invalid_request" in err_str:
+                    emit(
+                        "final",
+                        {
+                            "content": (
+                                "Désolé, une erreur est survenue lors de l'exécution de l'outil. "
+                                "Vérifiez que tous les paramètres obligatoires sont fournis et réessayez."
+                            )
+                        },
+                    )
+                else:
+                    raise
+                return
+
             content = (
                 str(result.output)
                 if hasattr(result, "output") and result.output
