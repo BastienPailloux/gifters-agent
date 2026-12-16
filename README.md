@@ -84,6 +84,17 @@ Ou avec le script :
 
 Mistral : seul le **v0.2** est encore supporté sur les Inference Providers ; le v0.3 renvoie *410 Gone*. Autre option : `Qwen/Qwen3-8B`.
 
+## 🚀 Release
+
+Process commun aux repos Gifters (détails dans le `CLAUDE.md` racine du monorepo) :
+
+- `develop` = intégration, `master` = production, merge uniquement par PR avec CI verte.
+- Commits conventionnels obligatoires (`feat:`, `fix:`, `chore:`…) : ils pilotent la version et le `CHANGELOG.md`.
+- Livrer : PR `develop → master`, puis merger la PR `chore(master): release X.Y.Z` ouverte par release-please → tag `vX.Y.Z` + GitHub Release + PR de back-merge `master → develop`.
+- Utiliser *merge commit* (pas de squash) pour la PR `develop → master` et la PR de back-merge.
+- Hotfix : `hotfix/*` depuis `master` → PR vers `master`.
+- Secrets requis : `RELEASE_PLEASE_TOKEN`.
+
 ## Intégration avec l’app
 
 Aujourd’hui le **frontend** appelle `POST /api/v1/chat` sur le **backend Rails** ; celui-ci utilise encore le service Ruby (OpenAI + MCP). Pour faire répondre l’**agent Python** depuis l’app, il faudrait que Rails appelle ce service (variable `AGENT_SERVICE_URL`) au lieu de `ChatWithMcpService`.
