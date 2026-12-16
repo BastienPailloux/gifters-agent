@@ -40,6 +40,11 @@ jobs:
             echo "develop already contains master, nothing to back-merge"
             exit 0
           fi
+          open=$(gh pr list --repo "$GITHUB_REPOSITORY" --base develop --head master --state open --json number -q length)
+          if [ "$open" != "0" ]; then
+            echo "a back-merge PR master -> develop is already open, it now includes this release"
+            exit 0
+          fi
           gh pr create --repo "$GITHUB_REPOSITORY" --base develop --head master \
             --title "chore: back-merge ${TAG} into develop" \
             --body "Automatic back-merge of release ${TAG} (version bump + CHANGELOG) into develop."
