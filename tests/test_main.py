@@ -31,3 +31,17 @@ def test_chat_stream_rejects_missing_user_message():
         "messages": [{"role": "assistant", "content": "Bonjour"}]
     })
     assert response.status_code == 422
+
+
+def test_mcp_client_stack_is_importable():
+    """Regression: mcpadapt (used by ToolCollection.from_mcp) must import with the installed mcp SDK.
+
+    mcp 2.x removed `streamablehttp_client`, which breaks mcpadapt <= 0.1.20 at import time.
+    main.py imports smolagents lazily, so this would otherwise only fail at the first chat request.
+    """
+    import mcpadapt.core  # noqa: F401
+    import mcpadapt.smolagents_adapter  # noqa: F401
+    from smolagents import OpenAIServerModel, ToolCallingAgent  # noqa: F401
+    from smolagents.tools import ToolCollection
+
+    assert hasattr(ToolCollection, "from_mcp")
